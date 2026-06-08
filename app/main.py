@@ -1,23 +1,3 @@
-# from fastapi import FastAPI
-# from app.core.database import engine, Base
-
-# # 도메인별 라우터 임포트
-# from app.domains.auth.router import router as auth_router
-# from app.domains.user.router import router as user_router
-
-# # 앱 시작 시 DB 테이블 자동 생성 (설계 명세서 기반)
-# Base.metadata.create_all(bind=engine)
-
-# app = FastAPI(title="수담수담 API (DDD Architecture)")
-
-# # 라우터 등록
-# app.include_router(auth_router)
-# app.include_router(user_router)
-
-# @app.get("/")
-# def health_check():
-#     return {"status": "ok", "message": "SudamSudam Phase 1 Backend is Running!"}
-
 # app/main.py
 # app/main.py
 

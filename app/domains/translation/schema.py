@@ -40,8 +40,8 @@ class AlignedSignDTO(CamelModel):
             timestamp=data.target_timestamp,
             frame_number=v_data.frame_number if v_data else 0,
             # 장갑 데이터가 없으면 0 배열, 있으면 실제 값
-            left_sensor_payload=gl_data.sensor_payload if gl_data else [0.0] * 8,
-            right_sensor_payload=gr_data.sensor_payload if gr_data else [0.0] * 8,
+            left_sensor_payload=gl_data.sensor_payload if gl_data else [0.0] * 14,
+            right_sensor_payload=gr_data.sensor_payload if gr_data else [0.0] * 14,
             face_keypoints=v_data.face_keypoints if v_data else [],
             lip_keypoints=v_data.lip_keypoints if v_data else [],
             eyebrow_keypoints=v_data.eyebrow_keypoints if v_data else [],
@@ -52,11 +52,7 @@ class AlignedSignDTO(CamelModel):
         )
 
 
-class AnimationBlockDTO(CamelModel):
-    start_time: float = Field(..., alias="StartTime")
-    end_time: float = Field(..., alias="EndTime")
-    block_type: str = Field(..., alias="BlockType")
-    block_value: str = Field(..., alias="BlockValue")
+class AnimationBlockDTO(CamelModel): 
     block_value_text: str = Field(..., alias="BlockValueText")
     block_extra_data: List[Any] = Field(default_factory=list, alias="BlockExtraData")
 

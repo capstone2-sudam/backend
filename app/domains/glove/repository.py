@@ -20,7 +20,8 @@ class GloveRepository:
         result = await db.execute(
             select(model.GloveDevice).where(
                 model.GloveDevice.user_id == user_id,
-                model.GloveDevice.status == "ACTIVE"
+                model.GloveDevice.status != "DELETED"
+                # 삭제된 장갑이 아닌 경우만
             )        
         )
         # 여러 건의 데이터를 리스트 형태로 반환

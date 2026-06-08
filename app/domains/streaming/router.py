@@ -48,15 +48,24 @@ async def websocket_glove_endpoint(websocket: WebSocket, glove_id: str):
         # 장갑 전원이 꺼지거나 Wi-Fi가 끊기면 예외가 발생하며 이곳으로 떨어집니다.
         glove_manager.disconnect(glove_id)
 
-'''
 @router.post("/glove/{glove_id}/command", summary="장갑 전송 ON/OFF 제어")
 async def send_command_to_glove(glove_id: str, command: str):
     """
-    command: "START" 또는 "STOP"
-    Flutter에서 녹화 버튼을 누를 때 이 API를 호출합니다.
+    command: "START" 또는 "END"
+    Flutter에서 녹화 버튼 & 번역 버튼을 누를 때 이 API를 호출합니다.
     """
     success = await glove_manager.send_command(glove_id, command)
     if success:
         return {"success": True, "msg": f"{command} 명령 전달 완료"}
     return {"success": False, "msg": "장갑이 연결되어 있지 않습니다."}
-'''
+
+@router.get("/glove/{glove_id}/status", summary="장갑 실시간 연결 상태 확인")
+async def check_glove_connection(glove_id: str):
+    """
+    태블릿에서 특정 장갑이 현재 백엔드 웹소켓에 정상적으로 연결되어 있는지 확인합니다.
+    """
+    is_connected = glove_id in glove_manager.active_connections
+    return {
+        "gloveId": glove_id, 
+        "isConnected": is_connected
+    }

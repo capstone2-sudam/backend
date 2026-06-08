@@ -1,44 +1,25 @@
-# app/domains/translation/clients/generation_client.py
+import httpx
 
 class GenerationClient:
     @staticmethod
-    async def generate_sign(text:str) -> dict:
+    async def generate_sign(text: str) -> dict:
         """
         AI 서버에 텍스트를 보내고, Unity 아바타용 Gloss 애니메이션 JSON을 받아옵니다.
-        (현재는 AI 서버 응답을 흉내 내는 Mock 데이터 반환)
         """
-        # TODO: 실제 AI 생성 서버 URL로 HTTP POST 요청을 보내는 로직 작성
-        # 예: async with httpx.AsyncClient() as client:
-        #         response = await client.post("AI_SERVER_URL", json={"text": text})
-        #         return response.json()
+        # Gloss 생성 AI 서버의 주소 (포트 분리: 8002)
+        url = "http://127.0.0.1:8002/api/generate-sign"
         
-        return {
-            "success": True,
-            "textContent": text,
-            "SequenceSign": [
-                {
-                    "StartTime": 0.0,
-                    "EndTime": 1.5,
-                    "BlockType": "Gloss",
-                    "BlockValue": "GREETING",
-                    "BlockValueText": "안녕하세요",
-                    "BlockExtraData": []
-                },
-                {
-                    "StartTime": 1.5,
-                    "EndTime": 3.0,
-                    "BlockType": "Gloss",
-                    "BlockValue": "WHERE",
-                    "BlockValueText": "어디",
-                    "BlockExtraData": []
-                },
-                {
-                    "StartTime": 3.0,
-                    "EndTime": 4.5,
-                    "BlockType": "Gloss",
-                    "BlockValue": "HURT",
-                    "BlockValueText": "아프다",
-                    "BlockExtraData": []
-                }
-            ]
-        }
+        async with httpx.AsyncClient(timeout=40.0) as client:
+            try:
+                response = await client.post(url, json={"text": text})
+                response.raise_for_status()
+                
+                # AI 서버가 응답한 Unity JSON 반환
+                return response.json()
+                
+            except httpx.RequestError as e:
+                print(f"[Generation Client Error] 통신 실패: {e}")
+                raise Exception("아바타 생성 AI 서버와 통신할 수 없습니다.")
+            except httpx.HTTPStatusError as e:
+                print(f"[Generation Client Error] 상태 코드 에러: {e.response.status_code}")
+                raise Exception("아바타 생성 AI 서버 내부 에러가 발생했습니다.")

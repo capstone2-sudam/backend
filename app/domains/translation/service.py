@@ -4,22 +4,109 @@ import os
 import json
 import uuid
 from datetime import datetime
-from typing import List
+from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
+from scipy.spatial.transform import Rotation as R
 
 from app.domains.streaming import schema as streaming_schema
 from app.domains.translation import schema as translation_schema
 from app.domains.translation import model, repository
 
 # 전처리 모듈 임포트
+
+from app.domains.translation.preprocessing.extract_raw import extract_raw_features
 from app.domains.translation.preprocessing.interpolation import interpolate_landmarks
 from app.domains.translation.preprocessing.normalize import NormalizationProcessor
 from app.domains.translation.preprocessing.time_sync import TimeSynchronizer
 from app.domains.translation.clients.generation_client import GenerationClient
 from app.domains.translation.clients.translation_client import TranslationClient
 from app.domains.streaming.websocket_manager import glove_manager
+from app.domains.glove.service import GloveService
+
+
+def convert_sensor_payload_to_quat(glove_frames):
+    converted = []
+
+    for frame in glove_frames:
+        frame = frame.copy()
+
+        payload = frame.get("sensorPayload", [])
+
+        if len(payload) != 13:
+            converted.append(frame)
+            continue
+
+        flex = payload[:10]
+
+        roll = payload[10]
+        pitch = payload[11]
+        yaw = payload[12]
+
+        try:
+            quat = R.from_euler(
+                "xyz",
+                [roll, pitch, yaw],
+                degrees=True
+            ).as_quat()
+
+            qx, qy, qz, qw = quat
+
+            if qw < 0:
+                qx, qy, qz, qw = -qx, -qy, -qz, -qw
+
+        except Exception:
+            qx, qy, qz, qw = 0.0, 0.0, 0.0, 1.0
+
+        frame["sensorPayload"] = (
+            flex +
+            [float(qx), float(qy), float(qz), float(qw)]
+        )
+
+        converted.append(frame)
+
+    return converted
 
 class TranslationService:
+
+    # 💡 [새로 추가된 메서드] 라우터에서 넘겨받은 영상 파일의 전처리를 담당
+    @staticmethod
+    async def process_uploaded_video(
+        db: AsyncSession,
+        user_id: int,
+        video_path: str,
+        left_glove_id: Optional[str] = None,
+        right_glove_id: Optional[str] = None,
+        start_timestamp: int = 0
+    ) -> str:
+        
+        left_id = left_glove_id if left_glove_id else None
+        right_id = right_glove_id if right_glove_id else None
+
+        # 2. 영상 프레임 추출 및 전처리 (비즈니스 로직)
+        extracted_data = extract_raw_features(video_path)
+        interpolated_data = interpolate_landmarks(extracted_data)
+        normalized_data = NormalizationProcessor().normalize_sequence(interpolated_data)
+        
+        # 2. 타임스탬프 절대 시간으로 변환
+        # 전처리 모듈이 뽑아준 프레임별 상대 시간(ms)에 실제 촬영 시작 시간(ms)을 더해줍니다.
+        for frame in normalized_data:
+            # 기존 frame['timestamp']는 영상 시작점으로부터의 상대 시간(예: 33ms, 66ms)
+            frame['timestamp'] = start_timestamp + frame['timestamp']
+
+        # 3. VideoPackageRequestDTO 스펙에 맞게 포장
+        request_data = streaming_schema.VideoPackageRequestDTO(
+            metadata={"totalFrames": len(normalized_data), "fps": 30},
+            frames=normalized_data
+        )
+
+        # 4. 🚀 다중 기기 통합 파이프라인 호출
+        return await TranslationService.process_video_to_text(
+            db=db,
+            user_id=user_id,
+            request=request_data,
+            left_glove_id=left_id,
+            right_glove_id=right_id
+        )
 
     # [수어 영상 -> 한국어 텍스트] 다중 기기 통합 파이프라인
     @staticmethod
@@ -36,35 +123,30 @@ class TranslationService:
         time_str = now.strftime("%H%M%S")
         short_uuid = uuid.uuid4().hex[:4]
 
-        raw_video_frames = [frame.model_dump(by_alias=False) for frame in request.frames]
+        normalized_video_frames = [frame.model_dump(by_alias=False) for frame in request.frames]
 
         # 가공되지 않은 미디어파이프 원본 비디오 트래킹 데이터 백업
-        video_save_dir = os.path.join("app", "storage", "streaming", "raw_video", str(user_id), today_str)
+        video_save_dir = os.path.join("app", "storage", "streaming", "normalized", str(user_id), today_str)
         os.makedirs(video_save_dir, exist_ok=True)
-        video_file_name = f"raw_video_user{user_id}_{time_str}_{short_uuid}.json"
+        video_file_name = f"normalized_user{user_id}_{time_str}_{short_uuid}.json"
         video_file_path = os.path.join(video_save_dir, video_file_name)
 
         try:
             with open(video_file_path, "w", encoding="utf-8") as f:
-                json.dump(raw_video_frames, f, ensure_ascii=False)
+                json.dump(normalized_video_frames, f, ensure_ascii=False)
         except Exception as e: 
-            print(f"[Storage Error] Raw 비디오 트래킹 백업 실패: {e}")
+            print(f"[Storage Error] Normalized 비디오 트래킹 백업 실패: {e}")
+        
+        left_glove_buffer = glove_manager.get_and_flush_buffer(left_glove_id) if left_glove_id else []
+        right_glove_buffer = glove_manager.get_and_flush_buffer(right_glove_id) if right_glove_id else []
 
-        # 2. 영상 전처리 파이프라인
-        # Step A: 결측치 보간
-        interpolated_video = interpolate_landmarks(raw_video_frames)
-        
-        # Step B: 어깨 기준 정규화 (상태 유지를 위해 인스턴스 생성)
-        normalizer = NormalizationProcessor()
-        normalized_video = normalizer.normalize_sequence(interpolated_video)
-        
-        # 3. 장갑 데이터 가져오기 (임시 모킹)
-        left_glove_buffer = glove_manager.get_and_flush_buffer(left_glove_id)
-        right_glove_buffer = glove_manager.get_and_flush_buffer(right_glove_id)
+        left_glove_buffer = convert_sensor_payload_to_quat(left_glove_buffer)
+        right_glove_buffer = convert_sensor_payload_to_quat(right_glove_buffer)
+
 
         # 4. 시간 동기화 (영상과 장갑 데이터 Align)
         aligned_dict_list = TimeSynchronizer.align_dual(
-            video_frames=normalized_video,
+            video_frames=normalized_video_frames,
             left_glove_frames=left_glove_buffer,
             right_glove_frames=right_glove_buffer,
             max_time_diff_ms=150
