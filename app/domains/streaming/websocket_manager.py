@@ -5,6 +5,7 @@ import os
 import json
 import uuid
 import time
+import asyncio
 from datetime import datetime
 from typing import Dict, List
 from fastapi import WebSocket
@@ -24,7 +25,7 @@ class GloveWebSocketManager:
         await websocket.accept()
         self.active_connections[glove_id] = websocket
         self.session_buffers[glove_id] = [] # 버퍼 초기화
-
+    
         # [ESP32 연동] 연결 직후 서버의 현재 시간을 밀리초로 전송
         current_server_time_ms = int(time.time() * 1000)
         await websocket.send_text(f"SYNC,{current_server_time_ms}")
@@ -41,7 +42,7 @@ class GloveWebSocketManager:
     async def process_raw_packet(self, glove_id: str, raw_string: str):
         try:
             parts = raw_string.split(",")
-            if len(parts) == 9: # ⭐ 패킷 양식에 따라 길이 조절하기 
+            if len(parts) == 14: # ⭐ 패킷 양식에 따라 길이 조절하기 
                 # 0 ~ 90도 값으로 flex 센서 값 전처리하기
                 ntp_timestamp = int(parts[0])
                 # 인덱스 1번부터 끝까지(총 8개) float으로 변환하여 배열 생성
@@ -111,9 +112,8 @@ class GloveWebSocketManager:
         except Exception as e:
             print(f"[Storage Error] Raw 데이터 저장 실패: {e}")
 
-    '''
     async def send_command(self, glove_id: str, command: str) -> bool:
-        """ESP32 장갑으로 제어 명령(START/STOP)을 전송합니다."""
+        """ESP32 장갑으로 제어 명령(START/END)을 전송합니다."""
         if glove_id in self.active_connections:
             ws = self.active_connections[glove_id]
             try:
@@ -124,7 +124,6 @@ class GloveWebSocketManager:
                 print(f"[WS] 명령 전송 실패: {e}")
                 return False
         return False
-    '''
 
 # 싱글톤 인스턴스 생성 (라우터에서 import하여 사용)
 glove_manager = GloveWebSocketManager()

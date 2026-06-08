@@ -8,6 +8,7 @@ class GloveService:
 
     # +verifyDeviceActive(gloveId: String): boolean
     # 장갑 하드웨어가 서버에 TCP 접속을 요청할 때, 해당 기기가 DB에 저장되어 있고 현재 활성화 상태인지 검증함
+    # INACTIVE일 때는 연결 설정이 되어 있지 않은 장갑이라 처리
     @staticmethod
     async def verify_device_active(db: AsyncSession, glove_id: str) -> bool:
         # 1) Repository를 통해 DB에서 장갑 고유 ID로 기기 정보 조회
@@ -35,11 +36,14 @@ class GloveService:
         # 1) DB에 이미 존재하는 장갑인지 먼저 조회
         existing_glove = await repository.GloveRepository.find_by_id(db, request.device_id)
         if existing_glove:
-            existing_glove.status = "ACTIVE"
+            existing_glove.status = "INACTIVE"
             existing_glove.user_id = user_id
+            if request.nickname:
+                existing_glove.nickname = request.nickname  # 💡 닉네임 갱신 추가
             await db.commit()
             return True
         
+        # 2) 새 장갑일 경우 ID의 마지막 글자(L/R)를 추출해 방향(direction) 설정
         direction = request.device_id[-1].upper() if request.device_id else "U"
 
         # 3) DB 저장을 위한 엔티티(Model) 객체 생성
@@ -47,8 +51,8 @@ class GloveService:
             glove_id=request.device_id,
             user_id=user_id,
             direction=direction,
-            nickname=f"새 수어 장갑 ({direction})", # 기본 별칭 제공
-            status="ACTIVE"
+            nickname=request.nickname,
+            status="INACTIVE"
         )
 
         return await repository.GloveRepository.save(db, new_glove)
@@ -65,7 +69,8 @@ class GloveService:
                 glove_id=glove.glove_id,
                 user_id=glove.user_id,
                 direction=glove.direction,
-                nickname=glove.nickname
+                nickname=glove.nickname,
+                status=glove.status
             )
             for glove in gloves
         ]

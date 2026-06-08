@@ -12,24 +12,49 @@ class TimeSynchronizer:
         right_glove_frames: List[dict],
         max_time_diff_ms: int = 150
     ) -> List[dict]:
-        """
-        영상 프레임의 타임스탬프를 기준으로 가장 가까운 장갑 데이터를 매칭합니다.
         
-        :param video_frames: 전처리가 완료된 비디오 프레임 (30fps)
-        :param glove_frames: 버퍼에 쌓여있던 장갑 센서 데이터 (좌/우)
-        :param max_time_diff_ms: 허용 오차 (기본 150ms). 초과 시 None 처리
-        """
-        aligned_data = []
+        if not video_frames:
+            return []
+        
+        left_glove_frames = left_glove_frames or []
+        right_glove_frames = right_glove_frames or []
 
-
-        # 이진 탐색 가속을 위한 타임스탬프 리스트 추출 및 오름차순 보장
+        # 1. 타임스탬프 리스트 추출 및 오름차순 정렬
         left_glove_frames = sorted(left_glove_frames, key=lambda x: x['ntpTimestamp'])
         left_timestamps = [g['ntpTimestamp'] for g in left_glove_frames]
 
         right_glove_frames = sorted(right_glove_frames, key=lambda x: x['ntpTimestamp'])
         right_timestamps = [g['ntpTimestamp'] for g in right_glove_frames]
 
-        for v in video_frames:
+        # ==============================================================
+        # 💡 [핵심 추가 로직] 교집합(Intersection) 시간 구간 계산 (메모 로직 적용)
+        # ==============================================================
+        # 기본적으로 영상의 시작과 끝을 전체 구간으로 잡습니다.
+        valid_start = video_frames[0]['timestamp']
+        valid_end = video_frames[-1]['timestamp']
+
+        # 왼쪽 장갑 데이터가 존재하면, 교집합 구간을 더 짧은 쪽으로 갱신합니다.
+        if left_timestamps:
+            valid_start = max(valid_start, left_timestamps[0])
+            valid_end = min(valid_end, left_timestamps[-1])
+            
+        # 오른쪽 장갑 데이터가 존재하면, 한 번 더 교집합 구간을 축소합니다.
+        if right_timestamps:
+            valid_start = max(valid_start, right_timestamps[0])
+            valid_end = min(valid_end, right_timestamps[-1])
+    
+        # 유효 구간(가장 늦게 시작하고 가장 일찍 끝난 공통 구간) 내에 있는 영상 프레임만 필터링합니다.
+        filtered_video_frames = [
+            v for v in video_frames 
+            if valid_start <= v['timestamp'] <= valid_end
+        ]
+
+        aligned_data = []
+
+        # ==============================================================
+        # 2. 필터링된 영상 프레임을 순회하며 장갑 데이터 매칭
+        # ==============================================================
+        for v in filtered_video_frames:
             v_time = v['timestamp']
             
            # --- 1. 왼쪽 장갑 최적 매칭 검색 ---
