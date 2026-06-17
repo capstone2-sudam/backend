@@ -27,23 +27,23 @@ class TimeSynchronizer:
         right_timestamps = [g['ntpTimestamp'] for g in right_glove_frames]
 
         # ==============================================================
-        # 💡 [핵심 추가 로직] 교집합(Intersection) 시간 구간 계산 (메모 로직 적용)
+        # 교집합(Intersection) 시간 구간 계산 (메모 로직 적용)
         # ==============================================================
-        # 기본적으로 영상의 시작과 끝을 전체 구간으로 잡습니다.
+        # 기본적으로 영상의 시작과 끝을 전체 구간으로
         valid_start = video_frames[0]['timestamp']
         valid_end = video_frames[-1]['timestamp']
 
-        # 왼쪽 장갑 데이터가 존재하면, 교집합 구간을 더 짧은 쪽으로 갱신합니다.
+        # 왼쪽 장갑 데이터가 존재하면, 교집합 구간을 더 짧은 쪽으로 갱신
         if left_timestamps:
             valid_start = max(valid_start, left_timestamps[0])
             valid_end = min(valid_end, left_timestamps[-1])
             
-        # 오른쪽 장갑 데이터가 존재하면, 한 번 더 교집합 구간을 축소합니다.
+        # 오른쪽 장갑 데이터가 존재하면, 한 번 더 교집합 구간을 축소
         if right_timestamps:
             valid_start = max(valid_start, right_timestamps[0])
             valid_end = min(valid_end, right_timestamps[-1])
     
-        # 유효 구간(가장 늦게 시작하고 가장 일찍 끝난 공통 구간) 내에 있는 영상 프레임만 필터링합니다.
+        # 유효 구간(가장 늦게 시작하고 가장 일찍 끝난 공통 구간) 내에 있는 영상 프레임만 필터링
         filtered_video_frames = [
             v for v in video_frames 
             if valid_start <= v['timestamp'] <= valid_end

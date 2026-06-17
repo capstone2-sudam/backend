@@ -45,7 +45,11 @@ async def websocket_glove_endpoint(websocket: WebSocket, glove_id: str):
             await glove_manager.process_raw_packet(glove_id, data)
             
     except WebSocketDisconnect:
-        # 장갑 전원이 꺼지거나 Wi-Fi가 끊기면 예외가 발생하며 이곳으로 떨어집니다.
+        print(f"[WS] 장갑 {glove_id} 정상 연결 종료")
+    except Exception as e:
+        print(f"[WS] 장갑 {glove_id} 비정상 에러 발생: {e}")
+    finally:
+        # 무조건 실행되어 활성 커넥션을 안전하게 해제!
         glove_manager.disconnect(glove_id)
 
 @router.post("/glove/{glove_id}/command", summary="장갑 전송 ON/OFF 제어")

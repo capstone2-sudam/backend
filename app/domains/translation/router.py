@@ -63,6 +63,10 @@ async def translate_sign_to_text(
 
     except Exception as e:
         print(f"❌ 번역 파이프라인 에러: {e}")
+        import traceback
+        print("\n🚨 [CRITICAL] 번역 파이프라인 에러 상세 추적 로그:")
+        traceback.print_exc() # 👈 이 한 줄이 터미널에 붉은색으로 범인의 위치를 정확히 찍어줍니다.
+
         return translation_schema.TextTranslationResponseDTO(
             success=False, 
             text_content="번역 중 오류가 발생했습니다."

@@ -153,7 +153,7 @@ class TranslationService:
         )
 
         # 5. DTO 변환 및 AI 모델 서버로 전송
-        streaming_dtos = [streaming_schema.AlignedSignDTO(**data) for data in aligned_dict_list]         
+        streaming_dtos = [streaming_schema.AlignedSignDTO.model_validate(data) for data in aligned_dict_list]
         translation_dtos = [
             translation_schema.AlignedSignDTO.from_streaming_dto(dto) 
             for dto in streaming_dtos

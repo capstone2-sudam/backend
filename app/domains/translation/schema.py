@@ -1,6 +1,7 @@
 # app/domains/translation/schema.py
 
 from typing import List, Dict, Any, Optional
+from pydantic import BaseModel
 from datetime import datetime
 from pydantic import Field
 from app.core.schemas import CamelModel
@@ -52,12 +53,24 @@ class AlignedSignDTO(CamelModel):
         )
 
 
-class AnimationBlockDTO(CamelModel): 
-    block_value_text: str = Field(..., alias="BlockValueText")
-    block_extra_data: List[Any] = Field(default_factory=list, alias="BlockExtraData")
+class AnimationBlockDTO(BaseModel):
+    StartTime: float
+    EndTime: float
+    BlockType: str
+    BlockValue: str
+    BlockValueText: str
+    BlockExtraData: List[Any] = []
 
 # 2. 번역/생성 결과 반환 DTO (생성된 키포인트 또는 결과 텍스트)
-class GeneratedSignDTO(CamelModel):
-    sequence_sign: List[AnimationBlockDTO] = Field(..., alias="SequenceSign")
-    success: Optional[bool] = True
-    text_content: Optional[str] = Field(None, alias="textContent", description="번역된 텍스트 결과")
+class GeneratedSignDTO(BaseModel):
+    SequenceHandBoth: List[AnimationBlockDTO] = []
+    SequenceHandRight: List[AnimationBlockDTO] = []
+    SequenceHandLeft: List[AnimationBlockDTO] = []
+    SequenceBody: List[AnimationBlockDTO] = []
+    SequenceFace: List[AnimationBlockDTO] = []
+    SequenceMouth: List[AnimationBlockDTO] = []
+    SourceText: Optional[str] = ""
+    
+    # 💡 AI 응답에는 없지만, Flutter 프론트엔드에서 성공 여부를 체크할 때 
+    # 편하게 쓰시라고 기본값(True)으로 끼워 넣습니다.
+    success: bool = True

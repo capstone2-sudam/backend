@@ -45,7 +45,7 @@ class GloveWebSocketManager:
             if len(parts) == 14: # ⭐ 패킷 양식에 따라 길이 조절하기 
                 # 0 ~ 90도 값으로 flex 센서 값 전처리하기
                 ntp_timestamp = int(parts[0])
-                # 인덱스 1번부터 끝까지(총 8개) float으로 변환하여 배열 생성
+                # 인덱스 1번부터 끝까지(총 13개) float으로 변환하여 배열 생성
                 sensor_payload = [float(p) for p in parts[1:]]
 
                 # 스키마에 정의해둔 RawGloveDTO 규격에 맞춰 생성
@@ -58,6 +58,9 @@ class GloveWebSocketManager:
                 )
 
                 self.session_buffers[glove_id].append(dto)
+
+                if len(self.session_buffers[glove_id]) > 10000:
+                  self.session_buffers[glove_id].pop(0)
                 
                 if dto.sequence_number % 10 == 0:
                      print(f"[WS Data] 장갑 {glove_id} 정상 수신 중... "
@@ -66,7 +69,7 @@ class GloveWebSocketManager:
 
             else:
                 # 패킷 길이가 9개가 아닐 때 (잘렸거나 잘못된 데이터)
-                print(f"[WS Warning] 패킷 길이 오류: 기대값 9, 실제값 {len(parts)} | 데이터: {raw_string}")
+                print(f"[WS Warning] 패킷 길이 오류: 기대값 13, 실제값 {len(parts)} | 데이터: {raw_string}")
 
         except Exception as e:
             print(f"[WS Error] 패킷 파싱 실패: {raw_string} | Error: {e}")
